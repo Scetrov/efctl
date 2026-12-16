@@ -9,17 +9,17 @@ Provides tools to query and interact with the localnet world contracts and smart
 ### Options
 
 ```
-  -e, --endpoint string   Sui GraphQL RPC endpoint (default "http://localhost:9125/graphql")
-  -h, --help              help for world
-  -n, --network string    The network to query (localnet, devnet, testnet, mainnet) (default "localnet")
+  -e, --endpoint string     Sui GraphQL RPC endpoint (default "http://localhost:9125/graphql")
+  -h, --help[=true|false]   help for world
+  -n, --network string      The network to query (localnet, devnet, testnet, mainnet) (default "localnet")
 ```
 
 ### Options inherited from parent commands
 
 ```
-      --config-file string   Path to the efctl.yaml or efctl.yml configuration file (default "efctl.yaml")
-      --debug                Enable verbose debug logging
-      --no-progress          Disable the progress spinner for cleaner CI output
+      --config-file string         Path to the efctl.yaml or efctl.yml configuration file (default "efctl.yaml")
+      --debug[=true|false]         Enable verbose debug logging
+      --no-progress[=true|false]   Disable the progress spinner for cleaner CI output
 ```
 
 ### SEE ALSO

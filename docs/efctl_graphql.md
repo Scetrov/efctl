@@ -9,16 +9,16 @@ Executes queries against the local or remote Sui GraphQL RPC endpoint.
 ### Options
 
 ```
-  -e, --endpoint string   Sui GraphQL RPC endpoint (default "http://localhost:9125/graphql")
-  -h, --help              help for graphql
+  -e, --endpoint string     Sui GraphQL RPC endpoint (default "http://localhost:9125/graphql")
+  -h, --help[=true|false]   help for graphql
 ```
 
 ### Options inherited from parent commands
 
 ```
-      --config-file string   Path to the efctl.yaml or efctl.yml configuration file (default "efctl.yaml")
-      --debug                Enable verbose debug logging
-      --no-progress          Disable the progress spinner for cleaner CI output
+      --config-file string         Path to the efctl.yaml or efctl.yml configuration file (default "efctl.yaml")
+      --debug[=true|false]         Enable verbose debug logging
+      --no-progress[=true|false]   Disable the progress spinner for cleaner CI output
 ```
 
 ### SEE ALSO

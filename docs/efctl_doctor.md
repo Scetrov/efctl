@@ -42,17 +42,17 @@ efctl doctor [flags]
 ### Options
 
 ```
-      --crash              Opt-in local crash correlation; review before sharing and do not attach core files
-  -h, --help               help for doctor
-  -w, --workspace string   Path to the workspace directory (default ".")
+      --crash[=true|false]   Opt-in local crash correlation; review before sharing and do not attach core files
+  -h, --help[=true|false]    help for doctor
+  -w, --workspace string     Path to the workspace directory (default ".")
 ```
 
 ### Options inherited from parent commands
 
 ```
-      --config-file string   Path to the efctl.yaml or efctl.yml configuration file (default "efctl.yaml")
-      --debug                Enable verbose debug logging
-      --no-progress          Disable the progress spinner for cleaner CI output
+      --config-file string         Path to the efctl.yaml or efctl.yml configuration file (default "efctl.yaml")
+      --debug[=true|false]         Enable verbose debug logging
+      --no-progress[=true|false]   Disable the progress spinner for cleaner CI output
 ```
 
 ### SEE ALSO

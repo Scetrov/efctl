@@ -26,15 +26,15 @@ efctl completion bash
 ### Options
 
 ```
-  -h, --help   help for bash
+  -h, --help[=true|false]   help for bash
 ```
 
 ### Options inherited from parent commands
 
 ```
-      --config-file string   Path to the efctl.yaml or efctl.yml configuration file (default "efctl.yaml")
-      --debug                Enable verbose debug logging
-      --no-progress          Disable the progress spinner for cleaner CI output
+      --config-file string         Path to the efctl.yaml or efctl.yml configuration file (default "efctl.yaml")
+      --debug[=true|false]         Enable verbose debug logging
+      --no-progress[=true|false]   Disable the progress spinner for cleaner CI output
 ```
 
 ### SEE ALSO

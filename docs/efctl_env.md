@@ -9,16 +9,16 @@ The env command groups operations to bring up and tear down the EVE Frontier loc
 ### Options
 
 ```
-  -h, --help               help for env
-  -w, --workspace string   Path to the workspace directory (default ".")
+  -h, --help[=true|false]   help for env
+  -w, --workspace string    Path to the workspace directory (default ".")
 ```
 
 ### Options inherited from parent commands
 
 ```
-      --config-file string   Path to the efctl.yaml or efctl.yml configuration file (default "efctl.yaml")
-      --debug                Enable verbose debug logging
-      --no-progress          Disable the progress spinner for cleaner CI output
+      --config-file string         Path to the efctl.yaml or efctl.yml configuration file (default "efctl.yaml")
+      --debug[=true|false]         Enable verbose debug logging
+      --no-progress[=true|false]   Disable the progress spinner for cleaner CI output
 ```
 
 ### SEE ALSO

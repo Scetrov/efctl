@@ -9,16 +9,16 @@ efctl graphql package [id] [flags]
 ### Options
 
 ```
-  -h, --help   help for package
+  -h, --help[=true|false]   help for package
 ```
 
 ### Options inherited from parent commands
 
 ```
-      --config-file string   Path to the efctl.yaml or efctl.yml configuration file (default "efctl.yaml")
-      --debug                Enable verbose debug logging
-  -e, --endpoint string      Sui GraphQL RPC endpoint (default "http://localhost:9125/graphql")
-      --no-progress          Disable the progress spinner for cleaner CI output
+      --config-file string         Path to the efctl.yaml or efctl.yml configuration file (default "efctl.yaml")
+      --debug[=true|false]         Enable verbose debug logging
+  -e, --endpoint string            Sui GraphQL RPC endpoint (default "http://localhost:9125/graphql")
+      --no-progress[=true|false]   Disable the progress spinner for cleaner CI output
 ```
 
 ### SEE ALSO
