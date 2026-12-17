@@ -9,10 +9,10 @@ A fast and flexible CLI to automate the setup, deployment, and teardown of the E
 ### Options
 
 ```
-      --config-file string   Path to the efctl.yaml or efctl.yml configuration file (default "efctl.yaml")
-      --debug                Enable verbose debug logging
-  -h, --help                 help for efctl
-      --no-progress          Disable the progress spinner for cleaner CI output
+      --config-file string         Path to the efctl.yaml or efctl.yml configuration file (default "efctl.yaml")
+      --debug[=true|false]         Enable verbose debug logging
+  -h, --help[=true|false]          help for efctl
+      --no-progress[=true|false]   Disable the progress spinner for cleaner CI output
 ```
 
 ### SEE ALSO

@@ -15,16 +15,16 @@ efctl env faucet [flags]
 ```
   -a, --address string      The address to receive gas (required)
       --faucet-url string   The URL of the faucet (default "http://localhost:9123")
-  -h, --help                help for faucet
+  -h, --help[=true|false]   help for faucet
 ```
 
 ### Options inherited from parent commands
 
 ```
-      --config-file string   Path to the efctl.yaml or efctl.yml configuration file (default "efctl.yaml")
-      --debug                Enable verbose debug logging
-      --no-progress          Disable the progress spinner for cleaner CI output
-  -w, --workspace string     Path to the workspace directory (default ".")
+      --config-file string         Path to the efctl.yaml or efctl.yml configuration file (default "efctl.yaml")
+      --debug[=true|false]         Enable verbose debug logging
+      --no-progress[=true|false]   Disable the progress spinner for cleaner CI output
+  -w, --workspace string           Path to the workspace directory (default ".")
 ```
 
 ### SEE ALSO
