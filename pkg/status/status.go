@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"efctl/internal/httpendpoint"
 	"efctl/pkg/container"
 	"efctl/pkg/env"
 	"efctl/pkg/sui"
@@ -165,13 +166,17 @@ func GatherChainHealth(rpcURL string) ChainStat {
 }
 
 func rpcCall(client *http.Client, rpcURL, payload string, result interface{}) error {
-	req, err := http.NewRequest("POST", rpcURL, strings.NewReader(payload))
+	parsed, err := httpendpoint.Parse(rpcURL)
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequest("POST", parsed.String(), strings.NewReader(payload))
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
 
-	resp, err := client.Do(req) // #nosec G107 -- rpcURL is CLI input and intentionally configurable
+	resp, err := httpendpoint.WithoutRedirects(client).Do(req) // #nosec G107 -- destination is intentionally selected by the operator
 	if err != nil {
 		return err
 	}

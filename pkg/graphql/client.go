@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"os"
 	"time"
 
+	"efctl/internal/httpendpoint"
 	"efctl/pkg/ui"
 	"github.com/jedib0t/go-pretty/v6/table"
 )
@@ -30,8 +30,8 @@ type GraphQLResponse struct {
 }
 
 // RunQuery executes a GraphQL query against the specified endpoint.
-// The endpoint must use http:// or https:// scheme. Non-loopback endpoints
-// trigger a security warning (SSRF defense-in-depth).
+// The endpoint is operator-selected and may be local or remote. Redirects and
+// URL credentials are rejected; this does not restrict network destinations.
 func RunQuery(endpoint, query string, variables map[string]interface{}) (*GraphQLResponse, error) {
 	reqBody := GraphQLRequest{
 		Query:     query,
@@ -43,36 +43,29 @@ func RunQuery(endpoint, query string, variables map[string]interface{}) (*GraphQ
 		return nil, fmt.Errorf("failed to marshal request: %w", err)
 	}
 
-	// Validate URL scheme
-	parsedURL, err := url.Parse(endpoint)
+	parsed, err := httpendpoint.Parse(endpoint)
 	if err != nil {
-		return nil, fmt.Errorf("invalid endpoint URL: %w", err)
-	}
-	if parsedURL.Scheme != "http" && parsedURL.Scheme != "https" {
-		return nil, fmt.Errorf("invalid endpoint URL scheme: only http:// and https:// are allowed")
+		return nil, err
 	}
 
-	// SSRF defense-in-depth: warn when connecting to non-loopback endpoints
-	hostname := parsedURL.Hostname()
-	if hostname != "localhost" && hostname != "127.0.0.1" && hostname != "::1" {
-		fmt.Fprintf(os.Stderr, "Warning: connecting to remote GraphQL endpoint %s\n", endpoint)
-	}
-
-	req, err := http.NewRequest("POST", endpoint, bytes.NewBuffer(jsonData))
+	req, err := http.NewRequest("POST", parsed.String(), bytes.NewBuffer(jsonData))
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
 
 	req.Header.Set("Content-Type", "application/json")
 
-	client := &http.Client{
+	client := httpendpoint.WithoutRedirects(&http.Client{
 		Timeout: 15 * time.Second,
-	}
-	resp, err := client.Do(req) // #nosec G107 -- endpoint validated above; user-supplied by design for dev tool
+	})
+	resp, err := client.Do(req) // #nosec G107 -- destination is intentionally selected by the operator
 	if err != nil {
 		return nil, fmt.Errorf("failed to execute request: %w", err)
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode >= 300 && resp.StatusCode < 400 {
+		return nil, fmt.Errorf("GraphQL endpoint returned redirect: %d", resp.StatusCode)
+	}
 
 	// Limit response body to prevent memory exhaustion from malicious endpoints
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBodySize))

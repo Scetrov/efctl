@@ -122,3 +122,27 @@ func TestRunQuery_ConnectionRefused(t *testing.T) {
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "failed to execute request")
 }
+
+func TestRunQuery_RejectsURLCredentials(t *testing.T) {
+	var reached bool
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { reached = true }))
+	defer server.Close()
+	endpoint := "http://user:secret@" + server.Listener.Addr().String()
+	_, err := RunQuery(endpoint, "{ q }", nil)
+	require.Error(t, err)
+	assert.NotContains(t, err.Error(), "secret")
+	assert.False(t, reached)
+}
+
+func TestRunQuery_DoesNotFollowRedirect(t *testing.T) {
+	var reached bool
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { reached = true }))
+	defer target.Close()
+	source := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target.URL, http.StatusTemporaryRedirect)
+	}))
+	defer source.Close()
+	_, err := RunQuery(source.URL, "{ q }", nil)
+	require.Error(t, err)
+	assert.False(t, reached)
+}

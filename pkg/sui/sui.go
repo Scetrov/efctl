@@ -2,20 +2,25 @@ package sui
 
 import (
 	"bufio"
+	"bytes"
+	"crypto/sha256"
 	"fmt"
+	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 
-	"efctl/pkg/env"
 	"efctl/pkg/ui"
 )
 
 const (
-	suiUpInstallerURL  = "https://raw.githubusercontent.com/MystenLabs/suiup/main/install.sh"
-	suiUpInstallerHash = "fa328e7ff0c7219e4fb046580bd5dd44125507480bbce45393a339d52e6b4aab"
+	suiUpInstallerURL     = "https://raw.githubusercontent.com/MystenLabs/suiup/240d46f58f8b109359c14e8b2cf437a2a6f0fd93/install.sh"
+	suiUpInstallerHash    = "fa328e7ff0c7219e4fb046580bd5dd44125507480bbce45393a339d52e6b4aab"
+	maxSuiUpInstallerSize = 1 << 20
 )
 
 // CommandExecutor defines the interface for running system commands.
@@ -33,6 +38,7 @@ type DefaultExecutor struct{}
 // Compile-time check that DefaultExecutor implements CommandExecutor.
 var _ CommandExecutor = (*DefaultExecutor)(nil)
 
+// LookPath resolves an executable name without starting a process or shell.
 func (e *DefaultExecutor) LookPath(file string) (string, error) {
 	return exec.LookPath(file)
 }
@@ -82,34 +88,65 @@ func IsSuiUpInstalled() bool {
 }
 
 func InstallSuiUp() error {
-	ui.Info.Println("Installing suiup...")
-
-	tmpDir := "./tmp"
-	if err := os.MkdirAll(tmpDir, 0750); err != nil {
-		return fmt.Errorf("failed to create tmp directory: %w", err)
+	ui.Info.Println("Downloading and verifying suiup installer...")
+	client := &http.Client{
+		Timeout: 30 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
 	}
-
-	scriptPath := filepath.Join(tmpDir, "suiup-install.sh")
-
-	ui.Info.Println("Downloading suiup installer...")
-	if err := env.DownloadFile(suiUpInstallerURL, scriptPath); err != nil {
-		return err
-	}
-
-	ui.Info.Println("Verifying installer integrity...")
-	ok, err := env.VerifySHA256(scriptPath, suiUpInstallerHash)
+	script, err := fetchSuiUpInstaller(client, suiUpInstallerURL, suiUpInstallerHash)
 	if err != nil {
 		return err
 	}
-	if !ok {
-		return fmt.Errorf("suiup installer integrity check failed: SHA256 mismatch")
-	}
 
 	ui.Info.Println("Executing verified installer...")
-	cmd := exec.Command("bash", scriptPath) // #nosec G204
+	cmd := suiUpInstallerCommand(script)
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	return cmd.Run()
+}
+
+func fetchSuiUpInstaller(client *http.Client, source, expectedHash string) ([]byte, error) {
+	resp, err := client.Get(source) // #nosec G107 -- production passes only the fixed, commit-pinned installer URL
+	if err != nil {
+		return nil, fmt.Errorf("download suiup installer: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("download suiup installer: HTTP %d", resp.StatusCode)
+	}
+
+	script, err := io.ReadAll(io.LimitReader(resp.Body, maxSuiUpInstallerSize+1))
+	if err != nil {
+		return nil, fmt.Errorf("read suiup installer: %w", err)
+	}
+	if len(script) > maxSuiUpInstallerSize {
+		return nil, fmt.Errorf("suiup installer is too large")
+	}
+	if fmt.Sprintf("%x", sha256.Sum256(script)) != expectedHash {
+		return nil, fmt.Errorf("suiup installer integrity check failed: SHA256 mismatch")
+	}
+	return script, nil
+}
+
+// suiUpInstallerCommand feeds the verified bytes directly to bash without a temporary script path.
+func suiUpInstallerCommand(script []byte) *exec.Cmd {
+	cmd := exec.Command("bash", "--noprofile", "--norc", "-s")
+	cmd.Stdin = bytes.NewReader(script)
+	// Non-interactive bash can still load startup code or exported shell functions.
+	cmd.Env = []string{}
+	for _, entry := range os.Environ() {
+		name, _, _ := strings.Cut(entry, "=")
+		switch name {
+		case "BASH_ENV", "ENV", "SHELLOPTS", "BASHOPTS":
+			continue
+		}
+		if !strings.HasPrefix(name, "BASH_FUNC_") {
+			cmd.Env = append(cmd.Env, entry)
+		}
+	}
+	return cmd
 }
 
 func IsSuiInstalled() bool {

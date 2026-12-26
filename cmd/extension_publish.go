@@ -17,6 +17,14 @@ var extensionPublishCmd = &cobra.Command{
 	Args:  cobra.ExactArgs(1),
 	Run: func(cmd *cobra.Command, args []string) {
 		extensionPath := args[0]
+		if usesSnapshotExtensions() {
+			if err := runSnapshotExtension(cmd, extensionPath, "publish"); err != nil {
+				ui.Error.Println("Publish failed: " + err.Error())
+				os.Exit(1)
+			}
+			ui.Success.Println("Snapshot extension contract published successfully.")
+			return
+		}
 		if err := validate.Network(envNetwork); err != nil {
 			ui.Error.Println(err.Error())
 			os.Exit(1)
