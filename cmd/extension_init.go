@@ -1,11 +1,12 @@
 package cmd
 
 import (
-	"os"
+	"fmt"
 
 	"efctl/pkg/builder"
 	"efctl/pkg/ui"
 	"efctl/pkg/validate"
+
 	"github.com/spf13/cobra"
 )
 
@@ -15,20 +16,24 @@ var extensionInitCmd = &cobra.Command{
 	Long:       `Runs Step 6 and 7 of the Builder flow. Copies world artifacts from world-contracts/deployments to builder-scaffold/deployments and configures the builder-scaffold .env file.`,
 	Hidden:     true,
 	Deprecated: "is redundant as it is now handled automatically by 'efctl env extension publish'",
-	Run: func(cmd *cobra.Command, args []string) {
+	RunE: func(cmd *cobra.Command, args []string) error {
 		if err := validate.Network(envNetwork); err != nil {
-			ui.Error.Println(err.Error())
-			os.Exit(1)
+			return err
+		}
+		if usesSnapshotExtensions() {
+			if err := builder.InitSnapshotExtensionEnv(workspacePath, envNetwork); err != nil {
+				return err
+			}
+			ui.Success.Println("Snapshot extensions are ready; no legacy initialization is needed.")
+			return nil
 		}
 
 		ui.Info.Println("Initializing builder-scaffold extensions environment...")
-
 		if err := builder.InitExtensionEnv(workspacePath, envNetwork); err != nil {
-			ui.Error.Println("Initialization failed: " + err.Error())
-			os.Exit(1)
+			return fmt.Errorf("initialization failed: %w", err)
 		}
-
 		ui.Success.Println("builder-scaffold successfully initialized.")
+		return nil
 	},
 }
 

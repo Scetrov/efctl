@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"time"
+
+	"efctl/internal/httpendpoint"
 )
 
 // FaucetRequest represents the body of a faucet request
@@ -16,6 +19,11 @@ type FaucetRequest struct {
 
 // RequestFaucet sends a POST request to the faucet endpoint to request gas for the given address.
 func RequestFaucet(faucetURL, address string) error {
+	endpoint, err := httpendpoint.Parse(faucetURL)
+	if err != nil {
+		return err
+	}
+
 	reqBody := FaucetRequest{}
 	reqBody.FixedAmountRequest.Recipient = address
 
@@ -24,7 +32,8 @@ func RequestFaucet(faucetURL, address string) error {
 		return fmt.Errorf("failed to marshal faucet request: %w", err)
 	}
 
-	resp, err := http.Post(faucetURL+"/gas", "application/json", bytes.NewBuffer(jsonData))
+	client := httpendpoint.WithoutRedirects(&http.Client{Timeout: 15 * time.Second})
+	resp, err := client.Post(endpoint.JoinPath("gas").String(), "application/json", bytes.NewBuffer(jsonData)) // #nosec G107 -- destination is intentionally selected by the operator
 	if err != nil {
 		return fmt.Errorf("failed to send faucet request: %w", err)
 	}

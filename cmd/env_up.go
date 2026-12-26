@@ -2,7 +2,9 @@ package cmd
 
 import (
 	"fmt"
+	"net"
 	"os"
+	"os/exec"
 	"strconv"
 	"strings"
 
@@ -24,6 +26,11 @@ var envUpCmd = &cobra.Command{
 	Run: func(cmd *cobra.Command, args []string) {
 		// Merge config file values: config provides defaults, CLI flags override
 		cfg := config.Loaded
+		snapshot := cfg != nil && setup.IsSnapshotRef(cfg.GetWorldContractsRef())
+		if setup.SnapshotStarted(workspacePath) {
+			ui.Error.Println("This workspace has a snapshot environment. Run efctl env down before starting again.")
+			os.Exit(1)
+		}
 		if cfg != nil {
 			if cfg.WithGraphql != nil && !cmd.Flags().Changed("with-graphql") {
 				withGraphql = *cfg.WithGraphql
@@ -61,13 +68,27 @@ var envUpCmd = &cobra.Command{
 			}
 		}
 
+		if snapshot {
+			var major, minor, patch int
+			if _, err := fmt.Sscanf(res.NodeVer, "v%d.%d.%d", &major, &minor, &patch); err != nil || major < 26 || (major == 26 && (minor < 13 || (minor == 13 && patch < 1))) {
+				ui.Error.Println("The upstream snapshot launcher requires Node.js >= 26.13.1. Found: " + res.NodeVer)
+				os.Exit(1)
+			}
+			if err := exec.Command("docker", "compose", "version").Run(); err != nil {
+				ui.Error.Println("The upstream snapshot launcher requires the docker command and Docker Compose.")
+				os.Exit(1)
+			}
+		}
+
 		if !res.HasDocker && !res.HasPodman {
 			ui.Error.Println("Neither Docker nor Podman is installed. Please install one to continue.")
 			os.Exit(1)
 		}
 
-		if engine, _ := res.Engine(); engine == "podman" {
-			container.CheckPodmanConfig()
+		if !snapshot {
+			if engine, _ := res.Engine(); engine == "podman" {
+				container.CheckPodmanConfig()
+			}
 		}
 
 		if !res.HasGit {
@@ -78,7 +99,14 @@ var envUpCmd = &cobra.Command{
 			ui.Error.Println("Port 9000 is already in use by another process. Please free it up before initializing.")
 			os.Exit(1)
 		}
-		if withGraphql {
+		if snapshot {
+			for _, port := range []int{9123, 9125} {
+				if !env.IsPortAvailable(port) {
+					ui.Error.Printf("Snapshot port %d is already in use.\n", port)
+					os.Exit(1)
+				}
+			}
+		} else if withGraphql {
 			if !env.IsPortAvailable(8000) {
 				ui.Error.Println("Port 8000 (GraphQL) is already in use by another process. Please free it up.")
 				os.Exit(1)
@@ -88,7 +116,11 @@ var envUpCmd = &cobra.Command{
 				os.Exit(1)
 			}
 		}
-		if withFrontend {
+		if snapshot && !withGraphql {
+			ui.Error.Println("The upstream snapshot requires GraphQL; --with-graphql=false is not supported.")
+			os.Exit(1)
+		}
+		if withFrontend && !snapshot {
 			if !env.IsPortAvailable(5173) {
 				ui.Error.Println("Port 5173 (Frontend) is already in use by another process. Please free it up.")
 				os.Exit(1)
@@ -99,6 +131,25 @@ var envUpCmd = &cobra.Command{
 		if err := setup.CloneRepositories(git.NewClient(), workspacePath); err != nil {
 			ui.Error.Println("Setup failed: " + err.Error())
 			ui.Warn.Println("The environment may be partially initialized. It is recommended to run `efctl env down` before trying again.")
+			os.Exit(1)
+		}
+
+		if snapshot {
+			if withFrontend {
+				ui.Warn.Println("The upstream snapshot does not start the legacy frontend.")
+			}
+			if err := setup.StartSnapshot(workspacePath, cfg.GetHost()); err != nil {
+				ui.Error.Println("Snapshot start failed: " + err.Error())
+				os.Exit(1)
+			}
+			host := cfg.GetHost()
+			ui.Success.Printf("Upstream snapshot is running. RPC: %s; faucet: %s; GraphQL: %s.\n",
+				net.JoinHostPort(host, "9000"), net.JoinHostPort(host, "9123"), net.JoinHostPort(host, "9125"))
+			return
+		}
+
+		if err := setup.ValidateLegacyWorkflow(workspacePath); err != nil {
+			ui.Error.Println("Unsupported world-contracts workflow: " + err.Error())
 			os.Exit(1)
 		}
 

@@ -1,6 +1,6 @@
 # Go build and security-tool baseline
 
-The application requires **Go 1.27.2 or newer**, declared by the `go` directive in `go.mod`. CI, release and CodeQL workflows use `go-version-file: go.mod` so the minimum build version has one source of truth. A separate `toolchain` directive is unnecessary. Application modules and their `go.sum` checksums are not changed by this toolchain upgrade.
+The application requires **Go 1.27.5 or newer**, declared by the `go` directive in `go.mod`. This patch includes standard-library security fixes for HTTP, JSON and multipart processing. CI, release and CodeQL workflows use `go-version-file: go.mod` so the minimum build version has one source of truth. A separate `toolchain` directive is unnecessary.
 
 The Go version used to build efctl is unrelated to the Go/Sui versions baked into upstream development images. This upgrade does not replace Sui or diagnose an illegal-instruction crash.
 
@@ -8,11 +8,11 @@ The Go version used to build efctl is unrelated to the Go/Sui versions baked int
 
 Security tools are themselves compiled Go programs. An older `govulncheck` can fail to load Go 1.27's standard library because it predates language features such as generic methods. That is a tooling failure, not a reported application vulnerability. Use a compatible released scanner built with the current Go compiler; merely running an old binary with a newer `go` on PATH does not rebuild its parser.
 
-Go 1.27.2 emits version 5 (V5) export data. A scanner whose bundled `golang.org/x/tools` predates `v0.50.0` cannot decode it and skips SSA analysis silently or fails. `github.com/securego/gosec/v2 v2.29.0` (the latest release) still requires `golang.org/x/tools v0.49.0` by default, so a plain `go install gosec@v2.29.0` builds a binary that cannot parse Go 1.27.2 packages; it must be built with a `replace` to a `v0.50.0`+ release.
+Go 1.27.2 and later patches emit version 5 (V5) export data. A scanner whose bundled `golang.org/x/tools` predates `v0.50.0` cannot decode it and may skip SSA analysis or fail. `github.com/securego/gosec/v2 v2.29.0` requires `golang.org/x/tools v0.49.0` by default. Use the `replace` below to build it with a compatible version.
 
 Separately, Go 1.27 makes the `go run pkg@version` form perform a module deprecation lookup that requires a proxy version-list query. In the hermetic pre-commit sandbox (`GOPROXY=off`, read-only module cache) that lookup fails, so `actionlint` — like `gosec` and `govulncheck` — runs as an installed local binary rather than via `go run`. CI (`.github/workflows/ci.yml`) still uses `go run pkg@version` because it has network access.
 
-The current released scanner set is `golang.org/x/vuln v1.8.0` (built with Go 1.27.1 and `golang.org/x/tools v0.50.0`), `github.com/securego/gosec/v2 v2.29.0` (built with Go 1.27.2 using an `x/tools v0.52.0` replace), and `github.com/rhysd/actionlint v1.7.12`. The checksum-authenticated module hashes are recorded in the change's verification notes. Check released versions again when updating tools; do not assume these remain the latest indefinitely.
+The pinned scanner set is `golang.org/x/vuln v1.8.0` (with `golang.org/x/tools v0.50.0`), `github.com/securego/gosec/v2 v2.29.0` (with an `x/tools v0.52.0` replacement), and `github.com/rhysd/actionlint v1.7.12`. Build them with the application toolchain. Check released versions again when updating tools.
 
 To reproduce the repository-local installation without overwriting global tools:
 
@@ -31,8 +31,7 @@ export GOBIN="$PWD/tmp/go127-tools/bin" \
 go install golang.org/x/vuln/cmd/govulncheck@v1.8.0
 go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
 
-# gosec needs the x/tools replace (>= v0.50.0) to decode Go 1.27.2's
-# version 5 export data; a plain install resolves x/tools v0.49.0.
+# gosec needs the x/tools replacement to decode Go 1.27's version 5 export data.
 mkdir -p tmp/gosec-build && cd tmp/gosec-build
 go mod init efctl-tools/gosec-build
 go mod edit -require=github.com/securego/gosec/v2@v2.29.0 \

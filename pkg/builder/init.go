@@ -16,6 +16,9 @@ import (
 // It copies the world artifacts from world-contracts to builder-scaffold,
 // and configures the builder-scaffold's .env file inline.
 func InitExtensionEnv(workspace string, network string) error {
+	if UsesSnapshotExtensions(workspace) {
+		return fmt.Errorf("legacy extension initialization is not compatible with the snapshot workflow; see docs/world-contracts-v1.1.32.md")
+	}
 	worldContractsDir := filepath.Join(workspace, "world-contracts")
 	builderScaffoldDir := filepath.Join(workspace, "builder-scaffold")
 
@@ -43,31 +46,7 @@ func InitExtensionEnv(workspace string, network string) error {
 		return fmt.Errorf("failed to copy test-resources.json: %w", err)
 	}
 
-	// Copy publication artifacts (Pub.*.toml)
-	pubCandidates := []string{
-		fmt.Sprintf("Pub.%s.toml", network),
-	}
-	if network == "localnet" {
-		pubCandidates = append(pubCandidates, "Pub.testnet.toml")
-	}
-
-	foundPub := false
-	for _, pubFile := range pubCandidates {
-		srcPubToml := filepath.Join(worldContractsDir, "contracts", "world", pubFile)
-		dstPubToml := filepath.Join(builderDeploymentsDir, pubFile)
-		if _, err := os.Stat(srcPubToml); err == nil {
-			if err := copyFile(srcPubToml, dstPubToml); err != nil {
-				ui.Warn.Printf("Could not copy %s: %v\n", pubFile, err)
-			} else {
-				ui.Debug.Printfln("Copied world publication artifact: %s", pubFile)
-				foundPub = true
-			}
-		}
-	}
-
-	if !foundPub {
-		ui.Warn.Printf("No world publication artifacts found in %s\n", filepath.Join("world-contracts", "contracts", "world"))
-	}
+	copyWorldPublicationArtifacts(worldContractsDir, builderDeploymentsDir, network)
 
 	ui.Info.Println("Copied world artifacts into builder-scaffold deployments.")
 
@@ -118,6 +97,32 @@ func InitExtensionEnv(workspace string, network string) error {
 	ui.Info.Println("Configured builder-scaffold .env.")
 
 	return nil
+}
+
+func copyWorldPublicationArtifacts(worldContractsDir, builderDeploymentsDir, network string) {
+	pubCandidates := []string{fmt.Sprintf("Pub.%s.toml", network)}
+	if network == "localnet" {
+		pubCandidates = append(pubCandidates, "Pub.testnet.toml")
+	}
+
+	foundPub := false
+	for _, pubFile := range pubCandidates {
+		srcPubToml := filepath.Join(worldContractsDir, "contracts", "world", pubFile)
+		dstPubToml := filepath.Join(builderDeploymentsDir, pubFile)
+		if _, err := os.Stat(srcPubToml); err != nil {
+			continue
+		}
+		if err := copyFile(srcPubToml, dstPubToml); err != nil {
+			ui.Warn.Printf("Could not copy %s: %v\n", pubFile, err)
+			continue
+		}
+		ui.Debug.Printfln("Copied world publication artifact: %s", pubFile)
+		foundPub = true
+	}
+
+	if !foundPub {
+		ui.Warn.Printf("No world publication artifacts found in %s\n", filepath.Join("world-contracts", "contracts", "world"))
+	}
 }
 
 // Helpers

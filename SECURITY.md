@@ -12,6 +12,10 @@ Currently, only the latest release of `efctl` is supported for security updates.
 
 You can update with `efctl update` or re-install with the one-liner from the README.
 
+## HTTP endpoint trust boundary
+
+GraphQL, RPC, and faucet endpoint flags are trusted operator configuration. They can intentionally target private and loopback developer services. These clients reject URL userinfo and do not follow redirects; configure the final endpoint directly. Do not pass URLs supplied by untrusted users to these commands or their Go APIs. A service wrapping efctl must enforce its own destination allowlist and network egress policy.
+
 ## Reporting a Vulnerability
 
 Please report any security vulnerabilities directly to the maintainers rather than creating a public issue.

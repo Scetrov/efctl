@@ -17,6 +17,13 @@ var extensionTestCmd = &cobra.Command{
 	Args:  cobra.ExactArgs(1),
 	Run: func(cmd *cobra.Command, args []string) {
 		extensionPath := args[0]
+		if usesSnapshotExtensions() {
+			if err := runSnapshotExtension(cmd, extensionPath, "test"); err != nil {
+				ui.Error.Println("Tests failed: " + err.Error())
+				os.Exit(1)
+			}
+			return
+		}
 		if err := validate.Network(envNetwork); err != nil {
 			ui.Error.Println(err.Error())
 			os.Exit(1)

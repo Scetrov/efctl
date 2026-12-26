@@ -4,7 +4,7 @@ Open a shell inside the running container
 
 ### Synopsis
 
-Executes into the running sui-playground container with an interactive bash shell.
+Opens an interactive shell in the local playground or snapshot container.
 
 ```
 efctl env shell [flags]

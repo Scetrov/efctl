@@ -1,7 +1,7 @@
 package cmd
 
 import (
-	"os"
+	"fmt"
 	"path/filepath"
 	"strings"
 
@@ -17,32 +17,25 @@ var extensionListCmd = &cobra.Command{
 	Short: "List all available extensions in the workspace",
 	Long:  `Scans the current configured workspace for extensions and displays them in a table format showing their container and local paths.`,
 	Args:  cobra.NoArgs,
-	Run: func(cmd *cobra.Command, args []string) {
-		searchRoots, err := builder.GetPublishSearchRoots(workspacePath)
+	RunE: func(cmd *cobra.Command, args []string) error {
+		candidates, err := listExtensionCandidates()
 		if err != nil {
-			ui.Error.Println("Failed to get search roots: " + err.Error())
-			os.Exit(1)
-		}
-
-		candidates, err := builder.DiscoverPublishCandidates(searchRoots)
-		if err != nil {
-			ui.Error.Println("Failed to discover extensions: " + err.Error())
-			os.Exit(1)
+			return fmt.Errorf("failed to discover extensions: %w", err)
 		}
 
 		if len(candidates) == 0 {
 			ui.Info.Println("No extensions found in the current workspace.")
-			return
+			return nil
 		}
 
 		t := table.NewWriter()
-		t.SetOutputMirror(os.Stdout)
+		t.SetOutputMirror(cmd.OutOrStdout())
 		t.AppendHeader(table.Row{"Container Path", "Local Path"})
 		t.SetStyle(table.StyleRounded)
 
 		for _, candidate := range candidates {
-			// Container path: relative to /workspace
-			relContainer := strings.TrimPrefix(candidate.ContainerPath, "/workspace/")
+			// Preserve the legacy /workspace-relative display.
+			displayContainer := strings.TrimPrefix(candidate.ContainerPath, "/workspace/")
 
 			// Local path: relative to workspacePath
 			relLocal, err := filepath.Rel(workspacePath, candidate.HostPath)
@@ -50,11 +43,23 @@ var extensionListCmd = &cobra.Command{
 				relLocal = candidate.HostPath
 			}
 
-			t.AppendRow(table.Row{relContainer, relLocal})
+			t.AppendRow(table.Row{displayContainer, relLocal})
 		}
 
 		t.Render()
+		return nil
 	},
+}
+
+func listExtensionCandidates() ([]builder.PublishCandidate, error) {
+	if usesSnapshotExtensions() {
+		return builder.DiscoverSnapshotExtensions(workspacePath)
+	}
+	searchRoots, err := builder.GetPublishSearchRoots(workspacePath)
+	if err != nil {
+		return nil, fmt.Errorf("get search roots: %w", err)
+	}
+	return builder.DiscoverPublishCandidates(searchRoots)
 }
 
 func init() {

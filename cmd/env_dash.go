@@ -20,6 +20,7 @@ import (
 	"efctl/pkg/container"
 	"efctl/pkg/dashboard"
 	"efctl/pkg/env"
+	"efctl/pkg/setup"
 	"efctl/pkg/status"
 	"efctl/pkg/sui"
 	"efctl/pkg/ui"
@@ -64,7 +65,7 @@ var envDashCmd = &cobra.Command{
 		// Start log collection
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
-		go collectLogs(ctx, p, engine, workspacePath)
+		go collectLogs(ctx, p, m.engine, workspacePath)
 
 		if _, err := p.Run(); err != nil {
 			return err
@@ -503,12 +504,19 @@ func buildAddresses(admin string, envVars map[string]string) map[string]string {
 	return dashboard.BuildAddresses(admin, envVars, deriveAddress)
 }
 
-func fetchStats(engine string, workspace string) StatsMsg {
-	msg := StatsMsg{}
-	msg.Sui, msg.Pg, msg.Fe = parseContainerStats(engine)
-
+func fetchStats(engine, workspace string, snapshot bool) StatsMsg {
 	client := &http.Client{Timeout: 1 * time.Second}
-	msg.Chain = fetchChainInfo(client)
+	msg := StatsMsg{Chain: fetchChainInfo(client)}
+	if snapshot {
+		for _, stat := range status.GatherSnapshotContainerStatus(engine) {
+			msg.Sui = containerStat{Name: stat.Name, Status: stat.Status, CPU: stat.CPU, Mem: stat.Mem}
+		}
+		if world, err := status.GatherSnapshotWorld(workspace); err == nil {
+			msg.WorldObjs, msg.WorldPkgID, msg.Addresses = world.Objects, world.PackageID, world.Addresses
+		}
+		return msg
+	}
+	msg.Sui, msg.Pg, msg.Fe = parseContainerStats(engine)
 
 	// Use pkg/status logic for world info
 	st := status.Gather(engine, workspace, "http://localhost:9000")
@@ -635,6 +643,15 @@ func streamContainerLogs(ctx context.Context, p *tea.Program, engine, containerN
 }
 
 func collectLogs(ctx context.Context, p *tea.Program, engine, workspace string) {
+	if setup.SnapshotStarted(workspace) {
+		id, err := setup.SnapshotContainerID(workspace)
+		if err != nil {
+			p.Send(LogMsg("Snapshot logs unavailable: " + err.Error()))
+			return
+		}
+		streamContainerLogs(ctx, p, engine, id, "[snapshot]")
+		return
+	}
 	// 1. Sui container logs
 	streamContainerLogs(ctx, p, engine, container.ContainerSuiPlayground, "[docker]")
 
@@ -688,6 +705,7 @@ func collectLogs(ctx context.Context, p *tea.Program, engine, workspace string) 
 type model struct {
 	engine         string
 	workspace      string
+	snapshot       bool
 	width          int
 	height         int
 	startTime      time.Time
@@ -735,9 +753,15 @@ func initialModel(engine string, workspace string) model {
 		host = config.Loaded.GetHost()
 	}
 
+	snapshot := setup.SnapshotStarted(workspace)
+	if snapshot {
+		engine, gqlOn, feOn = "docker", true, false
+	}
+
 	return model{
 		engine:     engine,
 		workspace:  workspace,
+		snapshot:   snapshot,
 		startTime:  time.Now(),
 		suiStat:    containerStat{Status: "Checking...", CPU: "-", Mem: "-"},
 		pgStat:     containerStat{Status: "Checking...", CPU: "-", Mem: "-"},
@@ -752,7 +776,7 @@ func initialModel(engine string, workspace string) model {
 func (m model) Init() tea.Cmd {
 	return tea.Batch(
 		tickCmd(),
-		func() tea.Msg { return fetchStats(m.engine, m.workspace) },
+		func() tea.Msg { return fetchStats(m.engine, m.workspace, m.snapshot) },
 		tea.SetWindowTitle("efctl dashboard"),
 	)
 }
@@ -769,7 +793,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case TickMsg:
 		return m, tea.Batch(
 			tickCmd(),
-			func() tea.Msg { return fetchStats(m.engine, m.workspace) },
+			func() tea.Msg { return fetchStats(m.engine, m.workspace, m.snapshot) },
 		)
 	case StatsMsg:
 		m.applyStats(msg)
@@ -862,6 +886,9 @@ func (m model) handleMainKeyMsg(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.logScroll -= 20
 		m.clampScroll()
 	case "r":
+		if m.snapshot {
+			return m.handleRestartBackend(false)
+		}
 		m.restarting = true
 		return m, nil
 	case "d":
@@ -869,7 +896,9 @@ func (m model) handleMainKeyMsg(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "g":
 		return m.handleEnableGraphQL()
 	case "f":
-		return m.handleEnableFrontend()
+		if !m.snapshot {
+			return m.handleEnableFrontend()
+		}
 	}
 	return m, nil
 }
@@ -1150,7 +1179,10 @@ func (m model) isFrontendEnabled() bool {
 
 // serviceRowCount returns how many service rows are currently expected in the Services panel.
 func (m model) serviceRowCount() int {
-	count := 1 // sui-playground is always shown
+	count := 1 // Sui service is always shown
+	if m.snapshot {
+		return count
+	}
 	if m.isGraphQLEnabled() {
 		count++
 	}
@@ -1180,6 +1212,9 @@ func (m model) renderHeader() string {
 		feStatus = "fe:ON"
 	}
 	headerTitle := fmt.Sprintf(" efctl dashboard │ sui:%s  db:%s  %s  %s │ Uptime: %v ", suiUp, dbUp, gqlStatus, feStatus, uptime)
+	if m.snapshot {
+		headerTitle = fmt.Sprintf(" efctl dashboard │ snapshot:%s │ Uptime: %v ", suiUp, uptime)
+	}
 	padLen := m.width - lipgloss.Width(headerTitle)
 	if padLen < 0 {
 		padLen = 0
@@ -1275,7 +1310,7 @@ func (m model) writeBottomSection(out *strings.Builder, hasEvents bool, botRows,
 	footerKeys := "[r] restart  [d] env down  [↑↓/PgUp/PgDn] scroll  [Home/End] jump  [q] quit"
 	if m.restarting {
 		footerKeys = "[f] frontend  [b] backend  [a] all  [q/esc] cancel"
-	} else if !m.isGraphQLEnabled() || !m.isFrontendEnabled() {
+	} else if !m.snapshot && (!m.isGraphQLEnabled() || !m.isFrontendEnabled()) {
 		extras := ""
 		if !m.isGraphQLEnabled() {
 			extras += "  [g] enable graphql"
@@ -1328,7 +1363,9 @@ func (m model) renderContainerContent() string {
 	}
 
 	services := []serviceRow{{name: "sui-playground", stat: m.suiStat, shortcut: "[b]"}}
-	if m.isGraphQLEnabled() {
+	if m.snapshot {
+		services[0].name = "frontier-localnet"
+	} else if m.isGraphQLEnabled() {
 		services = append(services, serviceRow{name: "database", stat: m.pgStat, shortcut: "[b]"})
 	}
 	if m.isFrontendEnabled() {

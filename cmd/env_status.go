@@ -5,7 +5,9 @@ import (
 	"os"
 	"sort"
 
+	"efctl/pkg/config"
 	"efctl/pkg/env"
+	"efctl/pkg/setup"
 	"efctl/pkg/status"
 	"efctl/pkg/ui"
 
@@ -20,13 +22,27 @@ var envStatusCmd = &cobra.Command{
 	Short: "Show environment status without launching the dashboard",
 	Long:  `Shows container status, port usage, chain health, and deployed world metadata in a lightweight non-interactive output.`,
 	Run: func(cmd *cobra.Command, args []string) {
-		res := env.CheckPrerequisites()
-		engine, err := res.Engine()
+		if setup.SnapshotStarted(workspacePath) || (config.Loaded != nil && setup.IsSnapshotRef(config.Loaded.GetWorldContractsRef())) {
+			if err := setup.VerifySnapshotOwnership(workspacePath); err != nil {
+				ui.Warn.Println("Cannot report snapshot status: " + err.Error())
+				return
+			}
+			renderContainerTable(status.GatherSnapshotContainerStatus("docker"))
+			world, err := status.GatherSnapshotWorld(workspacePath)
+			if err != nil {
+				ui.Warn.Println(err.Error())
+			} else {
+				renderWorldTable(world)
+			}
+			ui.Info.Println("Snapshot endpoints: RPC 9000, faucet 9123, GraphQL 9125.")
+			return
+		}
+
+		engine, err := env.CheckPrerequisites().Engine()
 		if err != nil {
 			ui.Warn.Println("Container engine not detected (docker/podman). Container status may be incomplete.")
 			engine = ""
 		}
-
 		st := status.Gather(engine, workspacePath, envStatusRPCURL)
 
 		renderContainerTable(st.Containers)

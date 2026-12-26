@@ -84,7 +84,7 @@ cd ~ && curl -fsSL "https://github.com/Scetrov/efctl/releases/latest/download/ef
 
 ### From Source
 
-Ensure you have [Go 1.27.2+](https://go.dev/dl/) installed. CI and release builds select the baseline from `go.mod`.
+Ensure you have [Go 1.27.5+](https://go.dev/dl/) installed. CI and release builds select the baseline from `go.mod`.
 
 ```bash
 git clone https://github.com/Scetrov/efctl.git
@@ -115,6 +115,7 @@ Detailed documentation is available in the repository:
 
 - **[Usage Guide](USAGE.md)**: Comprehensive command reference and configuration guides.
 - **[CLI Reference](docs/efctl.md)**: Auto-generated command-line documentation.
+- **[World Contracts v1.1.32](docs/world-contracts-v1.1.32.md)**: Opt in to the upstream snapshot-based local environment.
 - **[Contributing](CONTRIBUTING.md)**: Guidelines for contributing to the project.
 - **[Security](SECURITY.md)**: Security policy and reporting.
 
